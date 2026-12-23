@@ -1,0 +1,41 @@
+id: infra_config
+name: Infrastructure or Configuration Changes
+failure_class: "6. Infrastructure or configuration changes"
+version: "1.0.0"
+description: Terraform/IaC drift, bad environment variables, resource limits, OOM kills, deployment rollouts, or feature-flag regressions.
+is_fallback: false
+detection_signals:
+  - failure onset closely follows deployment or config change
+  - OOMKilled, crash loop, or pod eviction
+  - wrong environment variable, endpoint, or feature flag
+  - capacity reduction or autoscaling misconfiguration
+  - IaC drift between staging and production
+component_types:
+  - infra
+  - service
+  - pipeline
+  - ingestion
+priority_tools:
+  - list_git_commits
+  - get_configs
+  - query_logs
+  - get_metrics
+  - read_repo_file
+  - get_lineage
+  - search_past_incidents
+hypothesis_templates:
+  - A recent deployment or config commit altered resource limits, environment variables, or routing endpoints.
+  - A feature flag or toggle change switched execution onto an unvalidated path.
+  - Infrastructure scaling limits prevented absorbing normal workload spikes.
+lineage_focus: upstream_and_downstream
+verification_checks:
+  - Compare timestamps of latest config/IaC commits against first anomaly metric point.
+  - Diff previous and current config snapshots line-by-line to isolate changed keys.
+  - Check memory/CPU/replica metrics for saturation immediately before failure.
+remediation_patterns:
+  - Propose reverting or minimally correcting the offending configuration key or IaC value.
+  - Recommend staged rollout validation before re-enabling changed flags.
+risk_checklist:
+  - Configuration drift if hot-patched manually instead of via version-controlled IaC.
+  - Unintended side effects on sibling services sharing the same config file.
+  - Cost implications if increasing replica/memory limits.

@@ -1,0 +1,42 @@
+id: schema_contract
+name: Schema or Data-Contract Changes
+failure_class: "2. Schema or data-contract changes"
+version: "1.0.0"
+description: Breaking column removals, renames, type changes, nullability violations, or contract drift between producer and consumer.
+is_fallback: false
+detection_signals:
+  - missing column or unknown field error
+  - incompatible data type or cast failure
+  - schema evolution or contract violation
+  - deserialization error on payload
+  - NOT NULL constraint violation after schema bump
+component_types:
+  - table
+  - ingestion
+  - pipeline
+  - source
+priority_tools:
+  - get_schemas
+  - query_logs
+  - list_git_commits
+  - read_repo_file
+  - get_source_samples
+  - get_lineage
+  - search_past_incidents
+hypothesis_templates:
+  - An upstream producer removed, renamed, or retyped a column without updating downstream consumers.
+  - A schema migration changed nullability or nested structure, breaking load validation.
+  - A consumer pipeline deployed a new contract expectation before the upstream schema updated.
+lineage_focus: upstream_and_downstream
+verification_checks:
+  - Diff current and previous schema versions for added, removed, retyped, or nullability-changed fields.
+  - Match the failing field name in logs to the exact schema version timestamp and git commit.
+  - Confirm affected downstream consumers via lineage graph.
+remediation_patterns:
+  - Update consumer schema mapping or SQL projection to support the new contract backward-compatibly.
+  - Propose additive/versioned schema change or contract rollback if producer broke compatibility.
+  - Escalate to producer team if upstream contract change was unannounced.
+risk_checklist:
+  - Silent nulling or precision loss if casting incompatible types loosely.
+  - Downstream BI dashboards referencing the renamed/removed column.
+  - Backfill incompatibility across historical partitions with old schema.

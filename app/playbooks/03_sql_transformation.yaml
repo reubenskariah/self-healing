@@ -1,0 +1,40 @@
+id: sql_transformation
+name: SQL or Transformation Errors
+failure_class: "3. SQL or transformation errors"
+version: "1.0.0"
+description: Broken SQL logic, join fanout, syntax/dialect errors, division by zero, bad aggregations, or wrong metric numbers.
+is_fallback: false
+detection_signals:
+  - SQL syntax or compilation error
+  - unexpected row multiplication or metric spike
+  - divide by zero or invalid cast in query
+  - dbt/transformation model failure
+  - reconciliation mismatch between staging and mart
+component_types:
+  - pipeline
+  - table
+  - dashboard
+priority_tools:
+  - list_git_commits
+  - read_repo_file
+  - query_logs
+  - list_pipeline_runs
+  - get_source_samples
+  - get_schemas
+  - get_lineage
+hypothesis_templates:
+  - A recent transformation SQL change introduced a join fanout, wrong filter, or aggregation bug.
+  - A division, cast, or date-parsing expression failed on an edge-case value present in source data.
+  - An incremental predicate or partition filter caused duplicated or dropped rows.
+lineage_focus: upstream_and_downstream
+verification_checks:
+  - Inspect recent diffs on transformation SQL files and compare row counts before vs after change.
+  - Verify whether the transformation syntax parses cleanly against the target SQL dialect.
+  - Check source sample values for unexpected nulls, zeros, or format variations.
+remediation_patterns:
+  - Propose a minimal SQL patch fixing the join key, filter predicate, safe cast, or SAFE_DIVIDE guard.
+  - Recommend recomputing impacted partitions after human approval.
+risk_checklist:
+  - Historical metric restatement risk requiring stakeholder notification.
+  - Query scan-cost increase if removing partition pruning predicates.
+  - Downstream model skew if intermediate table grain changes.

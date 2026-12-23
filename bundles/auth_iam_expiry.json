@@ -1,0 +1,56 @@
+{
+  "bundle_id": "demo_auth_iam_expiry",
+  "title": "BigQuery Loader Failing With HTTP 403 Permission Denied",
+  "description": "Hourly ingestion loader stopped writing to warehouse right after IAM policy deployment.",
+  "triggered_at": "2026-12-23T11:05:00Z",
+  "alerts": [
+    {
+      "alert_id": "ALT-301",
+      "timestamp": "2026-12-23T11:05:00Z",
+      "component": "bq_events_loader",
+      "severity": "critical",
+      "metric": "http_403_count",
+      "value": 42,
+      "threshold": 0,
+      "message": "HTTP 403 Access Denied writing to analytics dataset; IAM role missing."
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-12-23T11:02:11Z",
+      "component": "bq_events_loader",
+      "level": "ERROR",
+      "message": "google.api_core.exceptions.Forbidden: 403 Access Denied: User svc-loader@proj.iam.gserviceaccount.com does not have bigquery.tables.updateData permission on analytics.events."
+    }
+  ],
+  "configs": [
+    {
+      "name": "terraform/iam.tf",
+      "component": "bq_events_loader",
+      "updated_at": "2026-12-23T10:50:00Z",
+      "format": "hcl",
+      "previous_content": "role = \"roles/bigquery.dataEditor\"",
+      "content": "role = \"roles/bigquery.dataViewer\""
+    }
+  ],
+  "lineage": {
+    "nodes": [
+      {"id": "bq_events_loader", "type": "ingestion", "owner": "platform", "sla_minutes": 30, "business_criticality": "tier1"},
+      {"id": "analytics_events", "type": "table", "owner": "data-eng", "sla_minutes": 60, "business_criticality": "tier1"}
+    ],
+    "edges": [
+      {"source": "bq_events_loader", "target": "analytics_events", "relation": "writes"}
+    ]
+  },
+  "git_commits": [
+    {
+      "commit_sha": "f82a99c12b44",
+      "author": "sec-automation",
+      "timestamp": "2026-12-23T10:49:00Z",
+      "repo": "infra-terraform",
+      "message": "Tighten loader IAM binding during least-privilege audit",
+      "files_changed": ["terraform/iam.tf"],
+      "diff": "--- a/terraform/iam.tf\n+++ b/terraform/iam.tf\n@@ -1,1 +1,1 @@\n-role = \"roles/bigquery.dataEditor\"\n+role = \"roles/bigquery.dataViewer\""
+    }
+  ]
+}

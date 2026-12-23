@@ -1,0 +1,93 @@
+{
+  "bundle_id": "demo_sql_join_fanout",
+  "title": "Daily GMV Metric Doubled After Transformation Release",
+  "description": "Finance reconciliation flagged daily GMV spiking 2.1x overnight with no matching increase in order count.",
+  "triggered_at": "2026-12-23T09:10:00Z",
+  "alerts": [
+    {
+      "alert_id": "ALT-201",
+      "timestamp": "2026-12-23T09:10:00Z",
+      "component": "finance_kpi_dashboard",
+      "severity": "critical",
+      "metric": "reconciliation_variance_pct",
+      "value": 112.4,
+      "threshold": 2.0,
+      "message": "Reconciliation mismatch: staging vs mart GMV differs by 112.4%."
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-12-23T09:05:00Z",
+      "component": "mart_daily_gmv",
+      "level": "WARN",
+      "message": "SQL transformation completed with unexpected row multiplication: 41200 input orders -> 87410 output rows."
+    }
+  ],
+  "metrics": [
+    {
+      "metric_name": "daily_gmv_usd",
+      "component": "mart_daily_gmv",
+      "unit": "usd",
+      "sla_threshold": 600000,
+      "direction": "above_is_bad",
+      "points": [
+        {"timestamp": "2026-12-21T09:00:00Z", "value": 410000},
+        {"timestamp": "2026-12-22T09:00:00Z", "value": 418000},
+        {"timestamp": "2026-12-23T09:00:00Z", "value": 882000}
+      ]
+    }
+  ],
+  "pipeline_runs": [
+    {
+      "run_id": "run_gmv_20261223",
+      "pipeline": "mart_daily_gmv",
+      "started_at": "2026-12-23T08:50:00Z",
+      "ended_at": "2026-12-23T09:05:00Z",
+      "status": "SUCCESS",
+      "rows_read": 41200,
+      "rows_written": 87410,
+      "duration_seconds": 900
+    }
+  ],
+  "lineage": {
+    "nodes": [
+      {"id": "stg_payments", "type": "table", "owner": "data-eng", "business_criticality": "tier1"},
+      {"id": "dim_promotions", "type": "table", "owner": "growth", "business_criticality": "tier2"},
+      {"id": "mart_daily_gmv", "type": "pipeline", "owner": "analytics", "sla_minutes": 60, "business_criticality": "tier1"},
+      {"id": "finance_kpi_dashboard", "type": "dashboard", "owner": "finance", "sla_minutes": 60, "business_criticality": "tier1"}
+    ],
+    "edges": [
+      {"source": "stg_payments", "target": "mart_daily_gmv", "relation": "feeds"},
+      {"source": "dim_promotions", "target": "mart_daily_gmv", "relation": "joins"},
+      {"source": "mart_daily_gmv", "target": "finance_kpi_dashboard", "relation": "powers"}
+    ]
+  },
+  "git_commits": [
+    {
+      "commit_sha": "c48b7a11d902",
+      "author": "dev-alex",
+      "timestamp": "2026-12-22T18:20:00Z",
+      "repo": "analytics-dbt",
+      "message": "Add promotion attribution join to mart_daily_gmv",
+      "files_changed": ["models/marts/mart_daily_gmv.sql"],
+      "diff": "--- a/models/marts/mart_daily_gmv.sql\n+++ b/models/marts/mart_daily_gmv.sql\n@@ -4,2 +4,3 @@\n FROM stg_payments p\n+LEFT JOIN dim_promotions pr ON p.order_id = pr.order_id"
+    }
+  ],
+  "repo_files": [
+    {
+      "repo": "analytics-dbt",
+      "path": "models/marts/mart_daily_gmv.sql",
+      "language": "sql",
+      "content": "SELECT\n  DATE(p.paid_at) AS dt,\n  SUM(p.amount_usd) AS gmv_usd\nFROM stg_payments p\nLEFT JOIN dim_promotions pr ON p.order_id = pr.order_id\nGROUP BY 1\n"
+    }
+  ],
+  "source_samples": [
+    {
+      "dataset": "dim_promotions",
+      "captured_at": "2026-12-23T09:00:00Z",
+      "row_count": 68000,
+      "duplicate_key_count": 26800,
+      "notes": "Single order_id can have multiple applied promo rows (coupon + loyalty + shipping)."
+    }
+  ]
+}

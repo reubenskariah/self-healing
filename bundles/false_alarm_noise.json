@@ -1,0 +1,36 @@
+{
+  "bundle_id": "demo_false_alarm",
+  "title": "Minor Latency Fluctuation During Scheduled Maintenance",
+  "description": "Low-severity informational alerts emitted during approved maintenance window with no errors or SLA breaches.",
+  "triggered_at": "2026-12-23T03:12:00Z",
+  "alerts": [
+    {
+      "alert_id": "ALT-401",
+      "timestamp": "2026-12-23T03:12:00Z",
+      "component": "staging_sync",
+      "severity": "info",
+      "metric": "latency_ms",
+      "value": 240,
+      "threshold": 220,
+      "message": "Transient 20ms soft-target variance during planned maintenance."
+    },
+    {
+      "alert_id": "ALT-402",
+      "timestamp": "2026-12-23T03:13:00Z",
+      "component": "dev_cache",
+      "severity": "low",
+      "metric": "hit_rate",
+      "value": 0.91,
+      "threshold": 0.92,
+      "message": "Dev cache warmup hit rate slightly below baseline."
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-12-23T03:14:00Z",
+      "component": "staging_sync",
+      "level": "INFO",
+      "message": "Batch completed cleanly; all SLA checks healthy."
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+id: auth_permissions_net
+name: Authentication, Permissions, and Connectivity
+failure_class: "5. Authentication, permissions, connectivity"
+version: "1.0.0"
+description: Expired credentials, rotated service accounts, IAM permission denials, firewall/VPC blocks, DNS or TLS errors.
+is_fallback: false
+detection_signals:
+  - HTTP 401/403 or access denied
+  - IAM role or scope missing
+  - expired token, certificate, or rotated secret
+  - connection refused, DNS failure, or VPC timeout
+  - TLS handshake error
+component_types:
+  - service
+  - infra
+  - ingestion
+  - api
+  - pipeline
+priority_tools:
+  - query_logs
+  - get_configs
+  - list_git_commits
+  - list_tickets
+  - get_lineage
+  - search_past_incidents
+hypothesis_templates:
+  - A secret, token, or service-account key expired or was rotated without updating a dependent workload.
+  - An IAM policy, role binding, or dataset/bucket ACL change revoked least-privilege access.
+  - A VPC firewall rule, egress policy, private endpoint, or DNS change severed connectivity.
+lineage_focus: upstream_and_downstream
+verification_checks:
+  - Confirm exact HTTP/auth/network error code without echoing or exposing raw credential values.
+  - Correlate onset timestamp with IAM/config commits or secret-rotation tickets.
+  - Verify whether sibling workloads using the same identity or subnet are also blocked.
+remediation_patterns:
+  - Recommend least-privilege IAM role restoration or updated secret reference (never embed raw secrets).
+  - Propose minimal firewall/egress/DNS config correction or rotation-sync ticket escalation.
+risk_checklist:
+  - Over-broad permission grants violate least-privilege security principles.
+  - Network egress relaxation must stay narrowly scoped to required hosts/ports.
+  - Ensure no credential material appears in tickets, logs, or approval packages.

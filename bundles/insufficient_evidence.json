@@ -1,0 +1,28 @@
+{
+  "bundle_id": "demo_insufficient_evidence",
+  "title": "Intermittent Unexplained Spike on Reporting Warehouse",
+  "description": "Sparse telemetry bundle intentionally missing logs, change history, and configs to verify honest uncertainty.",
+  "triggered_at": "2026-12-23T14:00:00Z",
+  "alerts": [
+    {
+      "alert_id": "ALT-501",
+      "timestamp": "2026-12-23T14:00:00Z",
+      "component": "reporting_warehouse",
+      "severity": "high",
+      "metric": "query_p99_seconds",
+      "value": 41.2,
+      "threshold": 15.0,
+      "message": "Unexplained p99 query latency spike observed; no stack trace available."
+    }
+  ],
+  "logs": [],
+  "metrics": [],
+  "git_commits": [],
+  "configs": [],
+  "lineage": {
+    "nodes": [
+      {"id": "reporting_warehouse", "type": "service", "owner": "data-platform", "business_criticality": "tier2"}
+    ],
+    "edges": []
+  }
+}

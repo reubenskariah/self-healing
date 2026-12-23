@@ -1,0 +1,41 @@
+id: data_quality
+name: Data-Quality or Unexpected Source-Data Conditions
+failure_class: "8. Data-quality or unexpected source-data conditions"
+version: "1.0.0"
+description: Corrupt files, null spikes, duplicate primary keys, encoding/format drift, late/missing partitions, or outlier values.
+is_fallback: false
+detection_signals:
+  - null rate spike or completeness drop
+  - duplicate key or uniqueness check failure
+  - malformed CSV/JSON or encoding error
+  - missing or late source partition
+  - anomalous distribution or sentinel values
+component_types:
+  - source
+  - ingestion
+  - table
+  - dashboard
+priority_tools:
+  - get_source_samples
+  - list_pipeline_runs
+  - query_logs
+  - get_metrics
+  - get_schemas
+  - get_lineage
+  - search_past_incidents
+hypothesis_templates:
+  - Source data contains unexpected nulls, duplicate keys, malformed rows, or out-of-range sentinel values.
+  - An upstream export delivered empty, truncated, or late-arriving partitions.
+  - Locale, timezone, or encoding drift broke parsing assumptions during ingestion.
+lineage_focus: upstream_and_downstream
+verification_checks:
+  - Inspect source sample null rates, duplicate key counts, and concrete anomalous sample rows.
+  - Check whether failure began when a specific source batch or partition arrived.
+  - Verify whether downstream alerts represent data-quality propagation rather than compute failure.
+remediation_patterns:
+  - Recommend quarantine/dead-letter handling, explicit validation rule, or deduplication guard.
+  - Recommend escalation to source system owner and targeted data correction after approval.
+risk_checklist:
+  - Silently dropping malformed rows causes under-reporting unless quarantined and tracked.
+  - Deduplication key choice must avoid collapsing distinct valid business events.
+  - Downstream dashboards must be marked stale/tainted until correction completes.

@@ -1,0 +1,45 @@
+id: fallback_generic
+name: Generic Unseen Failure-Class Investigation
+failure_class: "Generic / Unseen Class"
+version: "1.0.0"
+description: Safe general-purpose investigation playbook used whenever an incident does not match a known failure class.
+is_fallback: true
+detection_signals:
+  - novel or ambiguous anomaly signal
+  - cross-domain multi-symptom incident
+  - insufficient initial classification signal
+component_types:
+  - pipeline
+  - table
+  - service
+  - infra
+  - api
+  - source
+  - dashboard
+priority_tools:
+  - list_alerts
+  - query_logs
+  - get_metrics
+  - list_pipeline_runs
+  - get_lineage
+  - list_git_commits
+  - get_configs
+  - get_schemas
+  - get_source_samples
+  - list_tickets
+  - search_past_incidents
+hypothesis_templates:
+  - A recent code, config, schema, or infrastructure change triggered the earliest observed anomaly.
+  - An upstream dependency or source condition degraded and propagated downstream.
+  - The signal reflects an unmodeled interaction or transient condition requiring broader evidence.
+lineage_focus: upstream_and_downstream
+verification_checks:
+  - Reconstruct the earliest event timestamp across all sources before concluding causality.
+  - Explicitly distinguish observed symptoms from verified underlying causes.
+  - Record missing evidence and maintain honest low/medium confidence if gaps remain.
+remediation_patterns:
+  - Escalate with full grounded evidence summary if root cause remains uncertain.
+  - Recommend minimal reversible mitigation only where strongly supported by evidence.
+risk_checklist:
+  - High uncertainty requires explicit human review before any operational change.
+  - Avoid speculative production changes when causal proof is incomplete.

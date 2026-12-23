@@ -1,0 +1,40 @@
+id: framework_code
+name: Framework or Application-Code Defects
+failure_class: "9. Framework or application-code defects"
+version: "1.0.0"
+description: Logic bugs, unhandled exceptions, dependency version regressions, memory leaks, or broken serialization in application/framework code.
+is_fallback: false
+detection_signals:
+  - unhandled exception or stack trace
+  - regression immediately after code release or library upgrade
+  - KeyError, NullPointerException, AttributeError, or TypeError
+  - worker memory leak or serialization crash
+  - deterministic failure on specific code path
+component_types:
+  - pipeline
+  - ingestion
+  - service
+  - api
+priority_tools:
+  - query_logs
+  - list_git_commits
+  - read_repo_file
+  - list_pipeline_runs
+  - get_configs
+  - search_past_incidents
+hypothesis_templates:
+  - A recent application commit introduced an unhandled edge case, logic error, or broken refactor.
+  - A framework or dependency version bump altered default behavior or API signatures.
+  - A serialization, concurrency, or resource-cleanup defect causes deterministic crashes under load.
+lineage_focus: upstream_and_downstream
+verification_checks:
+  - Match the exception type, function, and line number in logs directly to repo file contents and recent commits.
+  - Confirm whether failure coincides with a release tag or dependency bump.
+  - Check if identical inputs pass on the prior version or fail deterministically.
+remediation_patterns:
+  - Propose a minimal, syntax-validated code patch or targeted dependency pin/rollback.
+  - Recommend adding a regression unit test covering the triggering input condition.
+risk_checklist:
+  - Fixing only the symptom branch may mask adjacent code paths with the same assumption.
+  - Dependency rollbacks may re-introduce prior bug fixes or security patches.
+  - Verify compatibility with downstream serialization formats.

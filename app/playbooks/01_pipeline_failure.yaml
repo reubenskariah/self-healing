@@ -1,0 +1,43 @@
+id: pipeline_failure
+name: Data Pipeline Failures
+failure_class: "1. Data pipeline failures"
+version: "1.0.0"
+description: Stalled DAGs, failed batch or streaming jobs, retry exhaustion, scheduler timeouts, or zero-row runs.
+is_fallback: false
+detection_signals:
+  - task or DAG failure
+  - job timeout or stalled execution
+  - freshness or SLA breach
+  - sudden drop in rows written
+  - upstream dependency sensor timeout
+component_types:
+  - pipeline
+  - ingestion
+  - scheduler
+  - table
+priority_tools:
+  - list_pipeline_runs
+  - query_logs
+  - get_metrics
+  - get_lineage
+  - list_git_commits
+  - get_configs
+  - search_past_incidents
+hypothesis_templates:
+  - An upstream job failed, stalled, or exceeded its SLA, blocking downstream pipeline execution.
+  - A recent parameter, schedule, or orchestration config change caused task retries or timeouts.
+  - Resource exhaustion (memory, worker slots, or backfill contention) interrupted pipeline runs.
+  - Partial or skipped ingestion produced zero rows without marking the parent task failed.
+lineage_focus: upstream_and_downstream
+verification_checks:
+  - Compare failed run parameters and row counts against the last successful run.
+  - Verify whether the earliest failure timestamp precedes downstream freshness alerts.
+  - Check recent orchestration config and commit timestamps relative to failure onset.
+remediation_patterns:
+  - Adjust retry, timeout, or concurrency configuration minimally via proposed config diff.
+  - Fix broken task dependency or scheduling window in pipeline definition.
+  - Recommend targeted backfill/wait if upstream dependency is transiently delayed.
+risk_checklist:
+  - Duplicate data risk if pipeline is non-idempotent during replay or backfill.
+  - Downstream SLA impact if recovery exceeds freshness window.
+  - Compute cost spike from concurrent retries or wide backfill ranges.

@@ -1,0 +1,41 @@
+id: api_dependency
+name: API Failures, Rate Limits, and Dependency Issues
+failure_class: "7. API failures, rate limits, dependency issues"
+version: "1.0.0"
+description: External/internal API 429 throttling, 5xx errors, breaking payload changes, timeouts, or circuit-breaker trips.
+is_fallback: false
+detection_signals:
+  - HTTP 429 rate limit or Retry-After header
+  - upstream API 500/502/503/504 responses
+  - client timeout or connection pool exhaustion
+  - circuit breaker open
+  - unexpected API response format or pagination loop
+component_types:
+  - api
+  - ingestion
+  - service
+  - source
+priority_tools:
+  - query_logs
+  - get_metrics
+  - get_configs
+  - list_git_commits
+  - read_repo_file
+  - list_tickets
+  - get_lineage
+hypothesis_templates:
+  - Client request rate, concurrency, or missing backoff triggered upstream API 429 throttling.
+  - An external dependency suffered degradation or deployed a breaking endpoint/payload change.
+  - Timeout/retry settings created a retry storm amplifying upstream latency.
+lineage_focus: upstream_and_downstream
+verification_checks:
+  - Measure HTTP status-code breakdown and latency trend around failure onset.
+  - Compare client concurrency/rate-limit config against prior successful runs.
+  - Check if upstream provider reported maintenance or rate-policy changes in tickets.
+remediation_patterns:
+  - Propose bounded exponential backoff with jitter, rate cap, or concurrency reduction.
+  - Recommend escalation to external API vendor or temporary wait if outage is external.
+risk_checklist:
+  - Lowering request concurrency may extend ingestion duration against SLA windows.
+  - Blind retries on non-idempotent POST endpoints risk duplicate writes.
+  - Aggressive timeouts may drop slow-but-valid paginated responses.

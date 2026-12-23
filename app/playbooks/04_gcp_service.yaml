@@ -1,0 +1,41 @@
+id: gcp_service
+name: GCP Service Degradation or Misconfiguration
+failure_class: "4. GCP service degradation or misconfiguration"
+version: "1.0.0"
+description: Managed cloud service outages, quota limits, BigQuery/Dataflow/PubSub/GCS misconfigurations, or regional degradation.
+is_fallback: false
+detection_signals:
+  - cloud service quota exceeded or resource exhausted
+  - managed job worker failure or slot contention
+  - HTTP 5xx from cloud data service
+  - region or storage bucket misconfiguration
+  - lifecycle/TTL policy removing expected data
+component_types:
+  - service
+  - infra
+  - pipeline
+  - ingestion
+priority_tools:
+  - get_metrics
+  - query_logs
+  - get_configs
+  - list_pipeline_runs
+  - list_git_commits
+  - get_lineage
+  - list_tickets
+hypothesis_templates:
+  - A GCP service quota, slot reservation, or concurrency limit was hit during peak load or backfill.
+  - A recent service configuration change (location, retention, memory, machine type, billing project) broke execution.
+  - A transient cloud service degradation or regional outage caused elevated error rates across dependent jobs.
+lineage_focus: upstream_and_downstream
+verification_checks:
+  - Correlate error timestamps with cloud quota/latency metrics and recent config diffs.
+  - Determine if multiple unrelated workloads on the same service failed simultaneously.
+  - Check tickets or status notes for provider-side maintenance or outage windows.
+remediation_patterns:
+  - Recommend config adjustment (slots, worker ceiling, retry backoff, region alignment) as non-applied diff.
+  - Recommend wait/monitor or cloud support escalation when outage is provider-side.
+risk_checklist:
+  - Cost impact from raising quotas, reservations, or worker caps.
+  - Data residency or cross-region egress charges if changing locations.
+  - Delayed recovery if retrying aggressively during active service degradation.
