@@ -15,11 +15,22 @@ Return ONLY valid JSON matching this exact structure:
   "title": "concise remediation title",
   "description": "what should change and why (explicitly proposed, not applied)",
   "proposed_diff": "--- a/path/to/file\n+++ b/path/to/file\n@@ -1,2 +1,2 @@\n-old\n+new",
+  "impact_analysis": {
+    "blast_radius_summary": "concise summary of upstream/downstream blast radius",
+    "affected_assets": ["comp1", "comp2"],
+    "affected_owners": ["team-a"],
+    "impacted_slas": ["comp1 (SLA 60m)"],
+    "user_or_business_impact": "who or what business workflow is affected if applied vs delayed",
+    "reversibility": "fully_reversible",
+    "estimated_downtime": "none expected"
+  },
   "risks": ["risk 1", "risk 2"],
   "impacted_components": ["comp1", "comp2"],
-  "validation_plan": ["step 1 to verify fix after human approves/applies", "step 2"],
-  "rollback_plan": ["exact rollback step 1"],
+  "validation_plan": ["pre-apply check", "canary/staging verification", "post-apply SLA/metric recovery check"],
+  "rollback_plan": ["exact rollback step 1", "post-rollback health check"],
+  "rollback_trigger": "specific metric/error condition that triggers immediate rollback",
   "estimated_effort": "e.g., 15 minutes",
   "citations": [{"evidence_id": "EV-0001", "line_start": 1, "line_end": 3}]
 }
 Allowed action_type values: "code_change", "config_change", "infra_change", "permission_change", "data_correction", "wait", "escalation".
+Allowed reversibility values: "fully_reversible", "partially_reversible", "irreversible", "unknown".

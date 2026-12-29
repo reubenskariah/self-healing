@@ -115,27 +115,63 @@ function renderDiff(diff) {{
 function renderGraph(br) {{
   if (!br || !br.nodes || !br.nodes.length) return '<em>No lineage graph available.</em>';
   const color = r => ({{root_cause:'#ef4444', root_and_symptom:'#ef4444', symptom:'#58a6ff', downstream_impact:'#f59e0b', upstream_context:'#64748b'}}[r] || '#475569');
-  const cols = 4, w = Math.max(760, Math.ceil(br.nodes.length/cols)*240), h = Math.max(220, Math.min(br.nodes.length, cols)*90 + 40);
+  const nodeIds = new Set(br.nodes.map(n => n.id));
+  const indeg = {{}}; const adj = {{}};
+  br.nodes.forEach(n => {{ indeg[n.id] = 0; adj[n.id] = []; }});
+  (br.edges || []).forEach(e => {{
+    if (nodeIds.has(e.source) && nodeIds.has(e.target)) {{
+      adj[e.source].push(e.target);
+      indeg[e.target] = (indeg[e.target] || 0) + 1;
+    }}
+  }});
+  const layer = {{}}; const q = [];
+  br.nodes.forEach(n => {{ if (indeg[n.id] === 0) {{ layer[n.id] = 0; q.push(n.id); }} }});
+  let guard = 0;
+  while (q.length && guard++ < br.nodes.length * 4) {{
+    const cur = q.shift();
+    (adj[cur] || []).forEach(nxt => {{
+      const nl = (layer[cur] || 0) + 1;
+      if (layer[nxt] === undefined || nl > layer[nxt]) layer[nxt] = nl;
+      indeg[nxt] -= 1;
+      if (indeg[nxt] <= 0) q.push(nxt);
+    }});
+  }}
+  br.nodes.forEach(n => {{ if (layer[n.id] === undefined) layer[n.id] = 0; }});
+  const cols = {{}}; let maxCol = 0;
+  br.nodes.forEach(n => {{
+    const c = layer[n.id]; maxCol = Math.max(maxCol, c);
+    (cols[c] = cols[c] || []).push(n);
+  }});
+  const maxRows = Math.max(1, ...Object.values(cols).map(a => a.length));
+  const xStep = 230, yStep = 94, padX = 115, padY = 58;
+  const W = Math.max(760, (maxCol + 1) * xStep + 60);
+  const H = Math.max(190, maxRows * yStep + 48);
   const pos = {{}};
-  br.nodes.forEach((n, i) => {{
-    const col = Math.floor(i / 2), row = i % 2;
-    pos[n.id] = {{ x: 110 + col * 210, y: 70 + row * 100 }};
+  Object.entries(cols).forEach(([c, list]) => {{
+    const colH = (list.length - 1) * yStep;
+    const startY = (H - colH) / 2;
+    list.forEach((n, idx) => {{ pos[n.id] = {{ x: padX + Number(c) * xStep, y: startY + idx * yStep }}; }});
   }});
   const edges = (br.edges || []).map(e => {{
     const a = pos[e.source], b = pos[e.target];
     if (!a || !b) return '';
     const stroke = e.impacted ? '#f59e0b' : '#3b4f7a';
-    return `<line x1="${{a.x+75}}" y1="${{a.y}}" x2="${{b.x-75}}" y2="${{b.y}}" stroke="${{stroke}}" stroke-width="${{e.impacted?2.5:1.5}}" marker-end="url(#arr)" />`;
+    const x1 = a.x + 86, y1 = a.y, x2 = b.x - 86, y2 = b.y;
+    const mx = (x1 + x2) / 2;
+    return `<path d="M${{x1}},${{y1}} C${{mx}},${{y1}} ${{mx}},${{y2}} ${{x2}},${{y2}}" fill="none" stroke="${{stroke}}" stroke-width="${{e.impacted?2.5:1.6}}" marker-end="url(#arr)" />`;
   }}).join('');
   const nodes = br.nodes.map(n => {{
     const p = pos[n.id];
-    return `<g><rect x="${{p.x-78}}" y="${{p.y-24}}" width="156" height="48" rx="8" fill="#18223d" stroke="${{color(n.role)}}" stroke-width="2.2"/>
-      <text x="${{p.x}}" y="${{p.y-4}}" text-anchor="middle" fill="#e6ecf7" font-size="11" font-weight="600">${{esc(n.id.slice(0,22))}}</text>
-      <text x="${{p.x}}" y="${{p.y+12}}" text-anchor="middle" fill="#94a3c2" font-size="10">${{esc(n.role.replace('_',' '))}}</text></g>`;
+    const sub = `${{n.role.replace(/_/g,' ')}}${{n.sla_minutes ? ' · ' + n.sla_minutes + 'm' : ''}}`;
+    return `<g><title>${{esc(n.id)}} (type=${{esc(n.type)}}, owner=${{esc(n.owner)}}, criticality=${{esc(n.criticality)}}, sla=${{n.sla_minutes ?? 'n/a'}})</title>
+      <rect x="${{p.x-86}}" y="${{p.y-27}}" width="172" height="54" rx="9" fill="#18223d" stroke="${{color(n.role)}}" stroke-width="2.2"/>
+      <text x="${{p.x}}" y="${{p.y-6}}" text-anchor="middle" fill="#e6ecf7" font-size="11" font-weight="700">${{esc(n.id.slice(0,24))}}</text>
+      <text x="${{p.x}}" y="${{p.y+12}}" text-anchor="middle" fill="#94a3c2" font-size="9.5">${{esc(sub)}}</text></g>`;
   }}).join('');
-  return `<svg width="100%" viewBox="0 0 ${{Math.max(w, (Math.ceil(br.nodes.length/2))*220+80)}} 230" style="background:#070b16;border:1px solid var(--border);border-radius:8px;">
+  return `<svg width="100%" viewBox="0 0 ${{W}} ${{H}}" style="background:#070b16;border:1px solid var(--border);border-radius:8px;">
     <defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L0,6 L7,3 z" fill="#94a3c2"/></marker></defs>
-    ${{edges}}${{nodes}}</svg>`;
+    ${{edges}}${{nodes}}</svg>
+    <div style="margin-top:6px;font-size:11px;color:var(--muted);">Layered topological view — Red: Root Cause · Blue: Symptom Alert · Amber: Downstream Impact · Slate: Upstream Context</div>`;
 }}
 
 const o = PKG.one_screen_summary || {{}}, c = PKG.compliance || {{}}, d = PKG.diagnosis, r = PKG.remediation, u = PKG.usage || {{}};
@@ -193,13 +229,19 @@ document.getElementById('app').innerHTML = `
     <div style="margin-top:8px;font-size:12px;color:var(--muted);">Tier-1 at risk: <b>${{esc((PKG.blast_radius.tier1_assets_at_risk||[]).join(', ') || 'none')}}</b> · Impacted SLAs: <b>${{esc((PKG.blast_radius.impacted_slas||[]).join(', ') || 'none')}}</b></div>
   </div></details>
   ${{r ? `<details open><summary>Proposed Remediation — <span style="color:var(--warn)">${{esc(r.patch_validation.status_label)}}</span></summary><div class="body">
-    <p><b>Action:</b> ${{esc(r.action_type)}} · <b>Target:</b> <code>${{esc(r.target_repo)}} / ${{esc(r.target_file)}}</code> · <b>Applied:</b> <code>false</code></p>
+    <p><b>Action:</b> ${{esc(r.action_type)}} · <b>Target:</b> <code>${{esc(r.target_repo)}} / ${{esc(r.target_file)}}</code> · <b>Applied:</b> <code>false</code> · <b>Reversibility:</b> <code>${{esc((r.impact_analysis||{{}}).reversibility || 'fully_reversible')}}</code> · <b>Effort:</b> ${{esc(r.estimated_effort || 'TBD')}}</p>
     <p>${{esc(r.description)}}</p>
     ${{renderDiff(r.proposed_diff)}}
+    <div class="card" style="margin-top:10px;background:var(--surface2);">
+      <h3>Impact Analysis</h3>
+      <div><b>Blast Radius:</b> ${{esc((r.impact_analysis||{{}}).blast_radius_summary || 'See lineage graph.')}}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:4px;"><b>Affected Assets:</b> ${{esc(((r.impact_analysis||{{}}).affected_assets||[]).join(', ') || 'none')}} · <b>Owners:</b> ${{esc(((r.impact_analysis||{{}}).affected_owners||[]).join(', ') || 'unassigned')}} · <b>Downtime:</b> ${{esc((r.impact_analysis||{{}}).estimated_downtime || 'none expected')}}</div>
+      <div style="font-size:12px;margin-top:4px;"><b>User/Business Impact:</b> ${{esc((r.impact_analysis||{{}}).user_or_business_impact || 'N/A')}}</div>
+    </div>
     <div class="grid4" style="margin-top:10px;">
       <div><h4>Risks</h4><ul>${{(r.risks||[]).map(x => `<li>${{esc(x)}}</li>`).join('')}}</ul></div>
-      <div><h4>Validation Plan</h4><ul>${{(r.validation_plan||[]).map(x => `<li>${{esc(x)}}</li>`).join('')}}</ul></div>
-      <div><h4>Rollback Plan</h4><ul>${{(r.rollback_plan||[]).map(x => `<li>${{esc(x)}}</li>`).join('')}}</ul></div>
+      <div><h4>Validation Approach</h4><ul>${{(r.validation_plan||[]).map(x => `<li>${{esc(x)}}</li>`).join('')}}</ul></div>
+      <div><h4>Rollback Considerations</h4><ul>${{(r.rollback_plan||[]).map(x => `<li>${{esc(x)}}</li>`).join('')}}</ul>${{r.rollback_trigger ? `<div style="font-size:12px;color:var(--warn);"><b>Rollback trigger:</b> ${{esc(r.rollback_trigger)}}</div>` : ''}}</div>
     </div>
     <div>${{renderCites(r.citations)}}</div>
   </div></details>` : ''}}

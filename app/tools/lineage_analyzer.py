@@ -24,6 +24,7 @@ def analyze_blast_radius(
     lineage: LineageGraph,
     root_cause_component: str,
     symptom_component: str,
+    alias_to_node: dict[str, str] | None = None,
 ) -> BlastRadiusReport:
     """Compute exact blast radius, impacted SLAs/dashboards, and hops from root cause to symptom."""
     node_map = {n.id: n for n in lineage.nodes}
@@ -33,17 +34,34 @@ def analyze_blast_radius(
         down_adj.setdefault(e.source, []).append(e.target)
         up_adj.setdefault(e.target, []).append(e.source)
 
-    # Resolve partial component names cleanly if LLM gives slightly shortened IDs.
+    alias_lower = {k.lower(): v for k, v in (alias_to_node or {}).items() if v in node_map}
+
+    # Resolve partial names or repo/file/config aliases cleanly to a real lineage node ID.
     def resolve(comp: str) -> str:
         if not comp:
             return ""
         if comp in node_map:
             return comp
-        comp_l = comp.lower()
+        comp_l = comp.lower().strip()
+        if comp_l in alias_lower:
+            return alias_lower[comp_l]
         for nid in node_map:
             if comp_l in nid.lower() or nid.lower() in comp_l:
                 return nid
-        return comp
+        for alias, target_nid in alias_lower.items():
+            if comp_l in alias or alias in comp_l:
+                return target_nid
+        # Last-resort token overlap (e.g. "models/staging/stg_orders.sql" -> "stg_orders")
+        comp_tokens = {t for t in comp_l.replace("/", " ").replace(".", " ").replace("-", "_").split() if len(t) >= 3}
+        best_nid = ""
+        best_overlap = 0
+        for nid in node_map:
+            nid_l = nid.lower()
+            overlap = sum(1 for t in comp_tokens if t in nid_l or nid_l in t)
+            if overlap > best_overlap:
+                best_overlap = overlap
+                best_nid = nid
+        return best_nid or comp
 
     root_id = resolve(root_cause_component)
     symp_id = resolve(symptom_component)

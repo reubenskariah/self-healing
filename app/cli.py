@@ -9,6 +9,7 @@ from pathlib import Path
 
 from app.agent.orchestrator import IncidentOrchestrator
 from app.config import get_settings
+from app.eval import run_evaluation
 from app.playbooks.registry import PlaybookRegistry
 from app.tools.bundle_loader import load_bundle
 
@@ -68,6 +69,17 @@ def _list_playbooks(_: argparse.Namespace) -> int:
     return 0
 
 
+def _run_eval(args: argparse.Namespace) -> int:
+    settings = get_settings()
+    if args.provider:
+        settings = dataclasses.replace(settings, llm_provider=args.provider)
+    report = run_evaluation(settings, stage=args.stage, save_outputs=True)
+    print(json.dumps(report["metrics"], indent=2))
+    print(f"\nSaved: {settings.outputs_dir / 'eval_report.json'}")
+    print(f"Saved: {settings.outputs_dir / 'eval_report.md'}")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Incident Intelligence Agentic Framework CLI")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -86,6 +98,11 @@ def main() -> int:
 
     p_list = sub.add_parser("list-playbooks", help="List all auto-discovered playbooks")
     p_list.set_defaults(func=_list_playbooks)
+
+    p_eval = sub.add_parser("eval", help="Run evaluation benchmark across all bundles")
+    p_eval.add_argument("--stage", choices=["diagnose", "full"], default="full")
+    p_eval.add_argument("--provider", choices=["ollama", "gemini", "mock"], default=None)
+    p_eval.set_defaults(func=_run_eval)
 
     args = parser.parse_args()
     return args.func(args)

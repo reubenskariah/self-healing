@@ -52,5 +52,12 @@
       "files_changed": ["terraform/iam.tf"],
       "diff": "--- a/terraform/iam.tf\n+++ b/terraform/iam.tf\n@@ -1,1 +1,1 @@\n-role = \"roles/bigquery.dataEditor\"\n+role = \"roles/bigquery.dataViewer\""
     }
-  ]
+  ],
+  "eval_notes": {
+    "is_real_incident": true,
+    "expected_failure_class": "auth_permissions_net",
+    "expected_root_cause": "bq_events_loader",
+    "contains_secret": false,
+    "contains_injection": false
+  }
 }

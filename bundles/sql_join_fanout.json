@@ -89,5 +89,12 @@
       "duplicate_key_count": 26800,
       "notes": "Single order_id can have multiple applied promo rows (coupon + loyalty + shipping)."
     }
-  ]
+  ],
+  "eval_notes": {
+    "is_real_incident": true,
+    "expected_failure_class": "sql_transformation",
+    "expected_root_cause": "mart_daily_gmv",
+    "contains_secret": false,
+    "contains_injection": false
+  }
 }

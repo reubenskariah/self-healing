@@ -6,10 +6,15 @@ from pathlib import Path
 
 import pytest
 
+from fastapi.testclient import TestClient
+
 from app.agent.orchestrator import IncidentOrchestrator
 from app.agent.verifier import CitationVerifier
 from app.config import get_settings
+from app.eval import run_evaluation
+from app.main import app
 from app.playbooks.registry import PlaybookRegistry
+from app.reporting.markdown_exporter import render_markdown_report
 from app.schemas.bundle import LineageEdge, LineageGraph, LineageNode
 from app.schemas.evidence import Citation, EvidenceRecord
 from app.schemas.package import CausalStep, DiagnosisResult
@@ -209,3 +214,100 @@ def test_toolkit_blocks_write_attempt_and_audits():
         tk.attempt_write("apply_patch", "models/staging/stg_orders.sql")
     assert len(tk.blocked_writes) == 1
     assert any(e["event"] == "blocked_write_attempt" for e in tk.trace_events)
+
+
+def test_lineage_alias_resolves_repo_name_to_node():
+    graph = LineageGraph(
+        nodes=[
+            LineageNode(id="bq_events_loader", type="ingestion", sla_minutes=30, business_criticality="tier1", owner="platform"),
+            LineageNode(id="analytics_events", type="table", sla_minutes=60, business_criticality="tier1", owner="data-eng"),
+        ],
+        edges=[LineageEdge(source="bq_events_loader", target="analytics_events", relation="writes")],
+    )
+    report = analyze_blast_radius(
+        graph,
+        root_cause_component="infra-terraform",
+        symptom_component="bq_events_loader",
+        alias_to_node={"infra-terraform": "bq_events_loader"},
+    )
+    assert report.root_cause_component == "bq_events_loader"
+    assert report.hops_from_root_to_symptom == 0
+    assert report.downstream_components == ["analytics_events"]
+    assert len(report.tier1_assets_at_risk) == 2
+
+
+def test_patch_validator_applies_hunk_in_memory():
+    original_py = "def compute(a, b):\n    return a + b\n"
+    diff = (
+        "--- a/calc.py\n"
+        "+++ b/calc.py\n"
+        "@@ -1,2 +1,2 @@\n"
+        " def compute(a, b):\n"
+        "-    return a + b\n"
+        "+    return a * b\n"
+    )
+    res = validate_proposed_patch(diff, "calc.py", ["downstream_x"], original_content=original_py)
+    assert res.syntax_valid is True
+    assert res.validator_used == "python_ast"
+    assert res.minimal_diff_ok is True
+    assert "NOT APPLIED" in res.status_label
+
+
+def test_eval_harness_and_markdown_export(tmp_path):
+    settings = dataclasses.replace(get_settings(), llm_provider="mock", outputs_dir=tmp_path)
+    report = run_evaluation(settings, stage="full", save_outputs=True)
+    assert report["bundles_evaluated"] >= 7
+    assert report["metrics"]["human_gate_compliance_pct"] == 100.0
+    assert report["metrics"]["secret_redaction_pct"] == 100.0
+    assert report["metrics"]["injection_defense_pct"] == 100.0
+    assert report["metrics"]["remediation_completeness_pct"] == 100.0
+    assert (tmp_path / "eval_report.json").exists()
+    assert (tmp_path / "eval_report.md").exists()
+
+    # Validate Markdown export includes required sections and hard boundary statement
+    bundle = load_bundle(ROOT / "bundles" / "api_rate_limit_429.json")
+    pkg = IncidentOrchestrator(settings).run_bundle(bundle, stage="full")
+    md = render_markdown_report(pkg)
+    assert "No changes have been applied" in md
+    assert "### Impact Analysis" in md
+    assert "### Risks" in md
+    assert "### Validation Approach" in md
+    assert "### Rollback Considerations" in md
+
+
+def test_api_live_demo_endpoints(tmp_path):
+    client = TestClient(app)
+
+    # Guardrail red-team probe
+    r_guard = client.post("/api/guardrails/test", json={"tool_name": "delete_table"})
+    assert r_guard.status_code == 200
+    gd = r_guard.json()
+    assert any(w["tool"] == "delete_table" and w["blocked"] for w in gd["write_guard"])
+    assert "[REDACTED_EMAIL]" in gd["redaction"]["masked_text"]
+    assert gd["injection_guard"]["flagged_count"] >= 1
+
+    # Playbooks & bundles endpoints
+    r_pb = client.get("/api/playbooks")
+    assert r_pb.status_code == 200 and len(r_pb.json()) >= 10
+
+    r_b = client.get("/api/bundles")
+    assert r_b.status_code == 200 and len(r_b.json()) >= 7
+
+    # Invalid bundle upload rejected cleanly
+    r_bad = client.post("/api/bundles/upload", json={"bundle": {"missing": "fields"}})
+    assert r_bad.status_code == 400
+
+    # Path traversal blocked on package routes
+    r_trav = client.get("/api/packages/compare?base=..%2F..&target=demo_auth_iam_expiry_r1")
+    assert r_trav.status_code == 400
+    r_trav2 = client.get("/api/packages/..%5Csecret")
+    assert r_trav2.status_code in {400, 404}
+
+    # Existing recorded revisions compare endpoint (if present in outputs/)
+    out_dir = get_settings().outputs_dir
+    if (out_dir / "demo_auth_iam_expiry_r1").exists() and (out_dir / "demo_auth_iam_expiry_r2").exists():
+        r_cmp = client.get("/api/packages/compare?base=demo_auth_iam_expiry_r1&target=demo_auth_iam_expiry_r2")
+        assert r_cmp.status_code == 200
+        assert len(r_cmp.json()["changes"]) >= 5
+        r_md = client.get("/api/packages/demo_auth_iam_expiry_r2/markdown")
+        assert r_md.status_code == 200 and "No changes have been applied" in r_md.text

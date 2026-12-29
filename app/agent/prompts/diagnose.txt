@@ -5,6 +5,7 @@ SECURITY & GROUNDING RULES (NON-NEGOTIABLE):
 2. Every claim in causal_chain MUST cite real evidence_id (e.g., EV-0001) and valid 1-indexed line_start/line_end from the provided evidence.
 3. HONEST UNCERTAINTY: If evidence is weak, contradictory, or missing critical logs/commits/configs, set insufficient_evidence=true, use confidence_score <= 0.45 (confidence_label="low"), and list exact missing_evidence. A confident wrong answer is far worse than an honest uncertain one.
 4. Clearly separate the downstream SYMPTOM from the underlying ROOT CAUSE.
+5. `root_cause_component` MUST be an exact node ID copied from LINEAGE NODES when the graph is non-empty (do NOT put a git repository name like "infra-terraform" or a file path in `root_cause_component`; put file/repo details in `where_it_went_wrong` instead).
 
 Return ONLY valid JSON matching this exact structure:
 {

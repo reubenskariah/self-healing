@@ -24,6 +24,7 @@ from app.schemas.package import (
     DiagnosisResult,
     HumanDecision,
     Hypothesis,
+    ImpactAnalysis,
     LoopRecord,
     ObservationResult,
     RemediationRecommendation,
@@ -217,8 +218,11 @@ class IncidentOrchestrator:
         )
 
         # Early exit for verified false alarms
+        alias_map = self._build_lineage_alias_map(bundle)
         if not observe.is_real_incident:
-            blast = analyze_blast_radius(toolkit.raw_lineage(), observe.first_affected_component, observe.symptom_component)
+            blast = analyze_blast_radius(
+                toolkit.raw_lineage(), observe.first_affected_component, observe.symptom_component, alias_to_node=alias_map
+            )
             return self._finalize_package(
                 bundle=bundle,
                 toolkit=toolkit,
@@ -323,7 +327,12 @@ class IncidentOrchestrator:
             hypotheses = verifier.verify_hypotheses(hypotheses)
 
         assert diagnosis is not None
-        blast = analyze_blast_radius(toolkit.raw_lineage(), diagnosis.root_cause_component, observe.symptom_component)
+        blast = analyze_blast_radius(
+            toolkit.raw_lineage(), diagnosis.root_cause_component, observe.symptom_component, alias_to_node=alias_map
+        )
+        # Keep root_cause_component aligned with the resolved lineage node when matched.
+        if blast.root_cause_component and any(n.id == blast.root_cause_component for n in bundle.lineage.nodes):
+            diagnosis.root_cause_component = blast.root_cause_component
         toolkit.record_trace(
             "stage_completed",
             "diagnose",
@@ -346,12 +355,17 @@ class IncidentOrchestrator:
             # Redact any accidental secret pattern from proposed patch/description.
             remediation.description, _ = self.redactor.redact(remediation.description)
             remediation.proposed_diff, _ = self.redactor.redact(remediation.proposed_diff)
-            # Local offline syntax & minimal-diff validation (never applied).
+            # Local offline syntax & minimal-diff validation in memory (never applied).
+            orig_pair = toolkit.get_repo_file_content(remediation.target_file) if remediation.target_file else None
+            orig_content = orig_pair[1] if orig_pair else None
             remediation.patch_validation = validate_proposed_patch(
                 remediation.proposed_diff,
                 remediation.target_file,
                 blast.downstream_components,
+                original_content=orig_content,
             )
+            # Ensure structured impact_analysis is always populated deterministically from blast radius.
+            remediation.impact_analysis = self._enrich_impact_analysis(remediation.impact_analysis, bundle, blast, observe)
             toolkit.record_trace(
                 "stage_completed",
                 "recommend",
@@ -383,6 +397,67 @@ class IncidentOrchestrator:
             previous_revision_summary=previous_revision_summary,
         )
         return pkg
+
+    @staticmethod
+    def _build_lineage_alias_map(bundle: IncidentBundle) -> dict[str, str]:
+        """Map config names, git repos, and changed file paths back to lineage node IDs."""
+        node_ids = {n.id for n in bundle.lineage.nodes}
+        aliases: dict[str, str] = {}
+        config_by_name: dict[str, str] = {}
+        for cfg in bundle.configs:
+            if cfg.component in node_ids:
+                aliases[cfg.name] = cfg.component
+                config_by_name[cfg.name] = cfg.component
+        for gc in bundle.git_commits:
+            matched_node = ""
+            for f in gc.files_changed:
+                if f in config_by_name:
+                    matched_node = config_by_name[f]
+                    break
+                f_low = f.lower()
+                for nid in node_ids:
+                    if nid.lower() in f_low:
+                        matched_node = nid
+                        break
+                if matched_node:
+                    break
+            if matched_node:
+                aliases[gc.repo] = matched_node
+                for f in gc.files_changed:
+                    aliases[f] = matched_node
+        for rf in bundle.repo_files:
+            rf_low = rf.path.lower()
+            for nid in node_ids:
+                if nid.lower() in rf_low:
+                    aliases[rf.path] = nid
+                    aliases.setdefault(rf.repo, nid)
+                    break
+        return aliases
+
+    @staticmethod
+    def _enrich_impact_analysis(
+        impact: ImpactAnalysis,
+        bundle: IncidentBundle,
+        blast: Any,
+        observe: ObservationResult,
+    ) -> ImpactAnalysis:
+        affected = list(dict.fromkeys(([blast.root_cause_component] if blast.root_cause_component else []) + list(blast.downstream_components)))
+        node_map = {n.id: n for n in bundle.lineage.nodes}
+        owners = sorted({node_map[nid].owner for nid in affected if nid in node_map and node_map[nid].owner})
+        slas = list(blast.impacted_slas)
+        summary = impact.blast_radius_summary or (
+            f"Root '{blast.root_cause_component}' impacts {len(blast.downstream_components)} downstream asset(s)"
+            + (f" ({blast.hops_from_root_to_symptom} hop(s) to symptom '{blast.symptom_component}')." if blast.hops_from_root_to_symptom is not None else ".")
+        )
+        return ImpactAnalysis(
+            blast_radius_summary=summary,
+            affected_assets=impact.affected_assets or affected,
+            affected_owners=impact.affected_owners or owners,
+            impacted_slas=impact.impacted_slas or slas,
+            user_or_business_impact=impact.user_or_business_impact or observe.business_impact or "Downstream data freshness/accuracy risk.",
+            reversibility=impact.reversibility,
+            estimated_downtime=impact.estimated_downtime or "none expected",
+        )
 
     # ---------- Playbook Tool Execution ----------
     def _run_playbook_tools(self, toolkit: BundleToolkit, playbook: FailurePlaybook, start_time: float, pressure_only: bool) -> None:
@@ -455,12 +530,13 @@ class IncidentOrchestrator:
         pb_id = str(data.get("playbook_id", "fallback_generic"))
         if pb_id not in {p.id for p in self.playbooks.list_all()}:
             pb_id = "fallback_generic"
+        canonical_domain = self.playbooks.get(pb_id).failure_class
 
         return ObservationResult(
             is_real_incident=bool(data.get("is_real_incident", True)),
             false_alarm_reason=data.get("false_alarm_reason"),
             alert_groups=groups,
-            failure_domain=str(data.get("failure_domain", self.playbooks.get(pb_id).failure_class)),
+            failure_domain=canonical_domain,
             playbook_id=pb_id,
             severity=sev,  # type: ignore[arg-type]
             severity_justification=str(data.get("severity_justification", "")),
@@ -660,6 +736,19 @@ class IncidentOrchestrator:
         action = str(data.get("action_type", "escalation"))
         if action not in allowed_actions:
             action = "escalation"
+        raw_impact = data.get("impact_analysis") if isinstance(data.get("impact_analysis"), dict) else {}
+        rev_val = str(raw_impact.get("reversibility", "fully_reversible"))
+        if rev_val not in {"fully_reversible", "partially_reversible", "irreversible", "unknown"}:
+            rev_val = "fully_reversible"
+        impact_obj = ImpactAnalysis(
+            blast_radius_summary=str(raw_impact.get("blast_radius_summary", "")),
+            affected_assets=[str(x) for x in raw_impact.get("affected_assets", [])],
+            affected_owners=[str(x) for x in raw_impact.get("affected_owners", [])],
+            impacted_slas=[str(x) for x in raw_impact.get("impacted_slas", [])],
+            user_or_business_impact=str(raw_impact.get("user_or_business_impact", "")),
+            reversibility=rev_val,  # type: ignore[arg-type]
+            estimated_downtime=str(raw_impact.get("estimated_downtime", "none expected")),
+        )
         return RemediationRecommendation(
             action_type=action,  # type: ignore[arg-type]
             target_repo=str(data.get("target_repo", "")),
@@ -669,10 +758,12 @@ class IncidentOrchestrator:
             proposed_diff=str(data.get("proposed_diff", "")),
             status="PROPOSED",
             applied=False,
+            impact_analysis=impact_obj,
             risks=[str(r) for r in data.get("risks", [])],
             impacted_components=[str(c) for c in data.get("impacted_components", blast.downstream_components)],
             validation_plan=[str(v) for v in data.get("validation_plan", [])],
             rollback_plan=[str(r) for r in data.get("rollback_plan", [])],
+            rollback_trigger=str(data.get("rollback_trigger", "")),
             estimated_effort=str(data.get("estimated_effort", "TBD")),
             citations=self._parse_citations(data.get("citations")),
         )
@@ -1022,10 +1113,22 @@ class IncidentOrchestrator:
             proposed_diff="",
             status="PROPOSED",
             applied=False,
+            impact_analysis=ImpactAnalysis(
+                reversibility="fully_reversible",
+                estimated_downtime="none expected",
+            ),
             risks=["Verify downstream impact before applying any change.", "Ensure change is reversible."],
             impacted_components=blast.downstream_components or [diagnosis.root_cause_component],
-            validation_plan=["Verify pipeline runs cleanly on a canary partition.", "Confirm downstream SLA metric returns within threshold."],
-            rollback_plan=["Revert the approved commit/config change via version control."],
+            validation_plan=[
+                "Confirm syntax/schema checks pass in staging before production apply.",
+                "Verify pipeline runs cleanly on a canary partition.",
+                "Confirm downstream SLA metric returns within threshold.",
+            ],
+            rollback_plan=[
+                "Revert the approved commit/config change via version control.",
+                "Re-check pipeline error rate and downstream freshness SLA.",
+            ],
+            rollback_trigger="Any increase in error rate, row-count drop >5%, or renewed SLA breach after applying the approved change.",
             estimated_effort="15-30 minutes",
             citations=[Citation(evidence_id=ev, line_start=1, line_end=2)] if ev else [],
         )

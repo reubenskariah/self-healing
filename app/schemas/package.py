@@ -114,6 +114,16 @@ class PatchValidation(BaseModel):
     status_label: str = "PROPOSED — NOT APPLIED"
 
 
+class ImpactAnalysis(BaseModel):
+    blast_radius_summary: str = ""
+    affected_assets: list[str] = Field(default_factory=list)
+    affected_owners: list[str] = Field(default_factory=list)
+    impacted_slas: list[str] = Field(default_factory=list)
+    user_or_business_impact: str = ""
+    reversibility: Literal["fully_reversible", "partially_reversible", "irreversible", "unknown"] = "fully_reversible"
+    estimated_downtime: str = "none expected"
+
+
 class RemediationRecommendation(BaseModel):
     action_type: Literal[
         "code_change",
@@ -132,10 +142,12 @@ class RemediationRecommendation(BaseModel):
     status: Literal["PROPOSED"] = "PROPOSED"
     applied: Literal[False] = False
     patch_validation: PatchValidation = Field(default_factory=PatchValidation)
+    impact_analysis: ImpactAnalysis = Field(default_factory=ImpactAnalysis)
     risks: list[str] = Field(default_factory=list)
     impacted_components: list[str] = Field(default_factory=list)
     validation_plan: list[str] = Field(default_factory=list)
     rollback_plan: list[str] = Field(default_factory=list)
+    rollback_trigger: str = ""
     estimated_effort: str = ""
     citations: list[Citation] = Field(default_factory=list)
 

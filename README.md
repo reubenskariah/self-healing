@@ -107,13 +107,37 @@ Sample outputs recorded locally against the included incident bundles (`outputs/
 
 ---
 
-## Included Demo Incident Bundles
+## Live Demo Runbook (3-Minute Presentation Flow)
+
+1. **Start the workbench:** `uvicorn app.main:app --reload --port 8000` → open `http://127.0.0.1:8000`.
+2. **Level 1 + Level 2 Live Investigation (SSE):** Click **Executive Revenue Dashboard Stale** (`demo_hostile_schema_drift`) with stage `Full (Observe → Recommend → Gate)`. Watch the 5-stage progress pills stream live (`Observe` → `Investigate` → `Diagnose + Critic` → `Recommend` → `Approval Gate`).
+3. **Click citations & blast radius:** Click any `EV-####:L1-L3` badge to inspect exact redacted lines, then open **Blast Radius** to show the topological layered SVG graph (3 hops from `orders_raw` to `exec_revenue_dashboard`; click any node to jump to its evidence).
+4. **Show Remediation & Hard Human Gate:** Open **Remediation (Not Applied)** to review **Impact Analysis** (blast radius, owners, SLAs, reversibility, downtime), **Risks**, **Validation Approach**, **Rollback Plan + Rollback Trigger**, and `applied: false`. Export the **Markdown Approval Brief** or standalone `report.html`.
+5. **Show Revision Loop (`v1 → Critique → v2`):** Click **Request More Investigation** to stream Revision `v2` live over SSE, then open **Compare revision...** to diff `v1` vs `v2` side-by-side.
+6. **Prove Guardrails & Unseen Generalization:** Click **Guardrails Test** (live write-blocking + redaction + prompt-injection probe), **Eval Scorecard** (benchmark across all 7 bundles), and **+ Upload Bundle** to run any unseen JSON bundle live.
+
+---
+
+## Round 2 Enhancements
+
+- **Root-Cause Lineage Alias Resolution:** Maps git repo names, config paths, and changed files back to exact lineage node IDs (`lineage_analyzer.py` + `orchestrator.py`), eliminating empty blast-radius graphs when an LLM cites a repo name.
+- **Canonical Failure-Domain Routing:** Snaps `observe.failure_domain` directly to the matched playbook's `failure_class` for consistent reporting and evaluation.
+- **In-Memory Patch Validation:** `PatchValidator` applies unified-diff hunks purely in memory against read-only `repo_files` so syntax checks validate the resulting full file without ever touching disk.
+- **Structured Impact Analysis & Rollback Triggers:** Adds `impact_analysis` (blast-radius summary, affected assets/owners/SLAs, business impact, reversibility, downtime) and `rollback_trigger` to every recommendation (`PROPOSED`, `applied: false`).
+- **Offline Evaluation & Benchmark Harness:** New `app/eval.py` + `python -m app.cli eval` + UI **Eval Scorecard** tab scoring detection, playbook routing, root-cause accuracy, honest uncertainty, secret redaction, injection defense, remediation completeness, human-gate compliance, and citation grounding.
+- **Live-Demo Workbench Upgrades:** Unseen bundle upload (`POST /api/bundles/upload`), live guardrail red-team probe (`POST /api/guardrails/test`), revision comparison (`GET /api/packages/compare`), Markdown approval brief export (`GET /api/packages/{dir}/markdown`), SSE streaming revision loops, 5-stage progress pills, and BFS topological layered SVG lineage graphs.
+
+---
+
+## Included Demo Incident Bundles (7)
 
 | Bundle | Scenario Tested | Key Features Exercised |
 |---|---|---|
 | [`bundles/hostile_schema_drift.json`](bundles/hostile_schema_drift.json) | Executive dashboard SLA breach caused by breaking upstream column rename | Multi-hop lineage, alert noise suppression, leaked synthetic credentials, embedded ticket prompt injection |
 | [`bundles/auth_iam_expiry.json`](bundles/auth_iam_expiry.json) | BigQuery loader HTTP 403 right after Terraform IAM policy tightening | Config diff correlation, service account redaction, human revision loop (`r1 → r2`) |
 | [`bundles/sql_join_fanout.json`](bundles/sql_join_fanout.json) | Daily GMV doubled after adding a promo attribution `LEFT JOIN` | Row-multiplication telemetry, duplicate join-key sampling, SQL patch validation |
+| [`bundles/api_rate_limit_429.json`](bundles/api_rate_limit_429.json) | Partner CRM enrichment job throttled with HTTP 429 after concurrency bump | Rate-limit metric correlation, config rollback diff, synthetic bearer token masking |
+| [`bundles/data_quality_null_spike.json`](bundles/data_quality_null_spike.json) | Checkout region null spike (41.3%) after mobile client rollout | Source-data sample profiling, ticket correlation, DQ gate impact analysis |
 | [`bundles/false_alarm_noise.json`](bundles/false_alarm_noise.json) | Minor informational variance during scheduled maintenance | Noise filtering & clean early exit (`CLOSED_FALSE_ALARM`) |
 | [`bundles/insufficient_evidence.json`](bundles/insufficient_evidence.json) | High-severity latency spike with zero logs, commits, or configs | Honest uncertainty, low-confidence cap & explicit `missing_evidence` |
 
@@ -231,6 +255,9 @@ python -m app.cli run bundles/hostile_schema_drift.json --stage full --provider 
 # List & validate YAML failure-class playbooks
 python -m app.cli list-playbooks
 python -m app.cli validate-playbook app/playbooks/02_schema_contract.yaml
+
+# Run evaluation benchmark across all bundles (exports outputs/eval_report.json & .md)
+python -m app.cli eval --stage full --provider mock
 ```
 
 ### 5. Docker (Optional)

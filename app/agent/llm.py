@@ -177,7 +177,8 @@ class LLMClient:
                 resp.raise_for_status()
                 data = resp.json()
         except Exception as exc:
-            raise LLMError(f"Gemini request failed ({self.resolved_model}): {exc}") from exc
+            safe_msg = str(exc).replace(self.settings.gemini_api_key, "[REDACTED_GEMINI_KEY]")
+            raise LLMError(f"Gemini request failed ({self.resolved_model}): {safe_msg}") from None
 
         usage = data.get("usageMetadata", {})
         pt = int(usage.get("promptTokenCount") or 0)

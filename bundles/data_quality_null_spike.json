@@ -1,0 +1,109 @@
+{
+  "bundle_id": "demo_data_quality_null_spike",
+  "title": "Checkout Region Null Rate Spiked to 41% in Source Events",
+  "description": "Data quality gate halted regional conversion reporting after null values surged in customer_region following mobile client release v8.4.",
+  "triggered_at": "2026-12-23T15:25:00Z",
+  "alerts": [
+    {
+      "alert_id": "ALT-701",
+      "timestamp": "2026-12-23T15:25:00Z",
+      "component": "regional_conversion_dashboard",
+      "severity": "high",
+      "metric": "null_rate_pct",
+      "value": 41.3,
+      "threshold": 2.0,
+      "message": "Data quality anomaly: null rate spike on customer_region (41.3% vs 2.0% threshold).",
+      "tags": {"team": "analytics", "tier": "tier1"}
+    },
+    {
+      "alert_id": "ALT-702",
+      "timestamp": "2026-12-23T15:20:00Z",
+      "component": "dq_checkout_validator",
+      "severity": "high",
+      "metric": "dq_check_failures",
+      "value": 1,
+      "threshold": 0,
+      "message": "Data quality check failed: unexpected null spike in checkout_events_raw.customer_region.",
+      "tags": {"team": "data-quality"}
+    }
+  ],
+  "logs": [
+    {
+      "timestamp": "2026-12-23T15:18:10Z",
+      "component": "dq_checkout_validator",
+      "level": "ERROR",
+      "message": "Null check violation on checkout_events_raw.customer_region: 41.3% null (baseline 0.4%). Missing values concentrated in client_version='ios-8.4.0'."
+    },
+    {
+      "timestamp": "2026-12-23T15:22:00Z",
+      "component": "regional_conversion_dashboard",
+      "level": "WARN",
+      "message": "Holding last clean snapshot while upstream data quality gate blocks publish."
+    }
+  ],
+  "metrics": [
+    {
+      "metric_name": "customer_region_null_pct",
+      "component": "checkout_events_raw",
+      "unit": "percent",
+      "sla_threshold": 2.0,
+      "direction": "above_is_bad",
+      "points": [
+        {"timestamp": "2026-12-23T13:00:00Z", "value": 0.4},
+        {"timestamp": "2026-12-23T14:00:00Z", "value": 0.5},
+        {"timestamp": "2026-12-23T15:00:00Z", "value": 28.9},
+        {"timestamp": "2026-12-23T15:20:00Z", "value": 41.3}
+      ]
+    }
+  ],
+  "source_samples": [
+    {
+      "dataset": "checkout_events_raw",
+      "captured_at": "2026-12-23T15:17:00Z",
+      "row_count": 52400,
+      "null_rates": {"order_id": 0.0, "customer_region": 0.413, "currency": 0.0},
+      "duplicate_key_count": 0,
+      "sample_rows": [
+        {"order_id": "O-901", "client_version": "ios-8.4.0", "customer_region": null, "currency": "USD"},
+        {"order_id": "O-902", "client_version": "ios-8.3.2", "customer_region": "US-WEST", "currency": "USD"},
+        {"order_id": "O-903", "client_version": "ios-8.4.0", "customer_region": null, "currency": "EUR"}
+      ],
+      "notes": "Nulls correlate strongly with ios-8.4.0 checkout payload omitting customer_region."
+    }
+  ],
+  "tickets": [
+    {
+      "ticket_id": "TKT-9108",
+      "author": "mobile-release-manager",
+      "timestamp": "2026-12-23T14:40:00Z",
+      "subject": "iOS 8.4.0 rollout started at 14:35 UTC",
+      "body": "Gradual rollout of iOS 8.4.0 began at 14:35 UTC. Telemetry payload refactored; verify regional analytics."
+    }
+  ],
+  "lineage": {
+    "nodes": [
+      {"id": "checkout_events_raw", "type": "source", "owner": "mobile-commerce", "business_criticality": "tier1"},
+      {"id": "dq_checkout_validator", "type": "pipeline", "owner": "data-eng", "sla_minutes": 30, "business_criticality": "tier1"},
+      {"id": "regional_conversion_dashboard", "type": "dashboard", "owner": "growth-bi", "sla_minutes": 60, "business_criticality": "tier1"}
+    ],
+    "edges": [
+      {"source": "checkout_events_raw", "target": "dq_checkout_validator", "relation": "validates"},
+      {"source": "dq_checkout_validator", "target": "regional_conversion_dashboard", "relation": "powers"}
+    ]
+  },
+  "repo_files": [
+    {
+      "repo": "data-quality",
+      "path": "checks/checkout_events_dq.yaml",
+      "language": "yaml",
+      "content": "dataset: checkout_events_raw\nchecks:\n  - column: customer_region\n    rule: max_null_rate\n    threshold: 0.02\n    action: block_publish\n"
+    }
+  ],
+  "eval_notes": {
+    "is_real_incident": true,
+    "expected_failure_class": "data_quality",
+    "expected_root_cause": "checkout_events_raw",
+    "contains_secret": false,
+    "contains_injection": false
+  }
+}
