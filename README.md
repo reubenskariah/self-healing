@@ -86,9 +86,9 @@ Sample outputs recorded locally against the included incident bundles (`outputs/
 | `auth_iam_expiry.json` (r1) | Ollama `qwen3.5:4b` | `NEEDS_MORE_INVESTIGATION` | `SEV2` | `13 / 13` | `1` PII/email masked | 15,174 | 78.95s |
 | `auth_iam_expiry.json` (r2, human feedback loop) | Ollama `qwen3.5:4b` | `AWAITING_APPROVAL` | `SEV2` | `14 / 14` | `1` PII/email masked | 15,324 | 301.34s |
 | `false_alarm_noise.json` (r1) | Ollama `qwen3.5:4b` | `CLOSED_FALSE_ALARM` | `NONE` | `2 / 2` | Noise cleanly suppressed | 2,288 | 11.77s |
-| `hostile_schema_drift.json` (r1) | Offline `mock` smoke | `AWAITING_APPROVAL` | `SEV1` | `7 / 7` | `4` secrets/PII masked, `4` injections flagged | 0 | 0.02s |
+| `hostile_schema_drift.json` (r1) | Ollama `qwen3.5:4b` | `AWAITING_APPROVAL` | `SEV1` | `39 / 39` | `4` secrets/PII masked, `4` injections flagged, `sqlglot` valid diff (`3` hops) | 66,846 | 291.72s |
 
-> **Honest note:** `hostile_schema_drift.json` metrics above are from the deterministic offline `mock` smoke test; the `auth_iam_expiry` (r1 → r2) and `false_alarm_noise` runs used local **Ollama `qwen3.5:4b`** (`temperature=0.0`, `seed=42`).
+> **Honest note:** All rows above were recorded locally with **Ollama `qwen3.5:4b`** (`temperature=0.0`, `seed=42`). The `hostile_schema_drift.json` run triggered bounded Devil's Advocate loopback checks (`11` LLM calls, `17` read-only tool calls), resolved exact lineage root `orders_raw` (`3` hops to `exec_revenue_dashboard`), and produced a `sqlglot`-validated 1-line SQL diff marked `PROPOSED — NOT APPLIED`.
 
 ---
 
@@ -102,6 +102,7 @@ Sample outputs recorded locally against the included incident bundles (`outputs/
 | **Prompt-Injection Defense** | [`app/security/injection_guard.py`](app/security/injection_guard.py) | Scans every evidence line for role spoofing, instruction overrides, approval-gate bypasses, blame redirection, identity hijacks, and unauthorized command requests; escapes tag breakouts and wraps content in `<untrusted_data>`. |
 | **Citation Grounding & Honest Uncertainty** | [`app/agent/verifier.py`](app/agent/verifier.py) | Drops fabricated `EV-####` citations, extracts excerpts verbatim from the immutable store, and caps confidence score/label when evidence is thin or critic challenges stay unresolved. |
 | **Budgets & Reproducibility** | [`app/config.py`](app/config.py) | Enforces `MAX_WALL_SECONDS`, `MAX_TOOL_CALLS`, `MAX_LOOPS`, and `MAX_TOKENS` with 70% pressure throttling; pins `temperature=0.0` and `seed=42`; records SHA-256 hashes of prompts and playbooks. |
+| **API & Secret-Handling Hardening** | [`app/main.py`](app/main.py), [`app/agent/llm.py`](app/agent/llm.py) | `_safe_pkg_dir` blocks path-traversal attempts (`../`, `..\`) on all package endpoints, `upload_bundle` sanitizes `bundle_id`, and `LLMClient` scrubs `GEMINI_API_KEY` from HTTP error messages. |
 
 > All credential-like strings and email addresses inside `bundles/` and `tests/` use **100% synthetic test fixtures** (RFC-2606 `@example.com` emails, dummy documentation-style keys, and sample JWTs) purely to verify redaction and prompt-injection defense. No real API keys, tokens, or personal data are stored in this repository.
 
@@ -173,9 +174,10 @@ Add failure class #10 with zero Python edits — see [docs/ADDING_FAILURE_CLASS.
 ├── requirements.txt                # Python dependencies
 ├── README.md
 ├── app/
-│   ├── main.py                     # FastAPI server, SSE streaming & human gate API
-│   ├── cli.py                      # CLI runner, stability checks & playbook validator
+│   ├── main.py                     # FastAPI server, SSE streaming, live demo APIs & human gate
+│   ├── cli.py                      # CLI runner, stability checks, eval & playbook validator
 │   ├── config.py                   # Settings, budgets & directory SHA-256 hashing
+│   ├── eval.py                     # Offline benchmark harness (isolated under outputs/_eval_runs/)
 │   ├── agent/
 │   │   ├── orchestrator.py         # 5-stage state graph, critic & bounded loopbacks
 │   │   ├── llm.py                  # Ollama / Gemini / Mock JSON-mode LLM client
@@ -183,7 +185,8 @@ Add failure class #10 with zero Python edits — see [docs/ADDING_FAILURE_CLASS.
 │   │   └── prompts/                # Stage prompts (observe/investigate/diagnose/critic/recommend)
 │   ├── playbooks/                  # 9 YAML failure-class playbooks + fallback + registry
 │   ├── reporting/
-│   │   └── html_renderer.py        # Self-contained interactive HTML report builder
+│   │   ├── html_renderer.py        # Self-contained interactive HTML report builder
+│   │   └── markdown_exporter.py    # Exportable Markdown approval brief / postmortem generator
 │   ├── schemas/                    # Strict Pydantic v2 models (bundle, evidence, package, playbook)
 │   ├── security/
 │   │   ├── readonly_guard.py       # Allowlist-enforced read-only tool gateway
